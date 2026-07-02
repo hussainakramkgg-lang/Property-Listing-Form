@@ -677,7 +677,7 @@
                 <v-col cols="12" md="6">
                     <div class="review-line"><strong>Title:</strong> {{ form.propTitle || '—' }}</div>
                     <div class="review-line"><strong>Location:</strong> {{ form.propLocation || '—' }}</div>
-                    <div class="review-line"><strong>Price:</strong> ${{ form.propPrice || '—' }}</div>
+                    <div class="review-line"><strong>Price:</strong> {{ formattedPrice || '—' }}</div>
                     <div class="review-line"><strong>Landmarks:</strong> {{ form.propLandmarks || '—' }}</div>
                 </v-col>
                 <v-col cols="12" md="6">
@@ -729,7 +729,7 @@
                     </div>
                     <div class="pdf-price-box">
                         <div class="pdf-price-label">Asking Price</div>
-                        <div class="pdf-price-value">${{ form.propPrice || 'N/A' }}</div>
+                        <div class="pdf-price-value">{{ formattedPrice || 'N/A' }}</div>
                     </div>
                 </div>
 
@@ -894,6 +894,11 @@ new Vue({
         }
     },
     computed: {
+        formattedPrice() {
+            if (!this.form.propPrice) return '';
+            const raw = String(this.form.propPrice).trim();
+            return raw.startsWith('$') ? raw : '$' + raw;
+        },
         visibleGalleryImages() {
             const count = this.form.propertyImages.length;
             if (count <= 1) return this.form.propertyImages.slice(0, 1);
