@@ -1,0 +1,56 @@
+{
+  "summary": "RETEST of iteration_3 fix (removed hotfixes:['px_scaling'] + removed width:794 from html2canvas) — PARTIAL FIX ONLY. The content width DOUBLED from ~29% (iteration_3) to ~59.5% of A4 width, but PRIMARY assertion A3 (bbox width > 900px) still FAILS. The downloaded PDF's page 1 content bbox is 738 x 1699 within a 1241 x 1754 A4-@150dpi render — content occupies only 59.5% of the A4 horizontal width, sitting flush to the LEFT edge (col 0) with a huge ~40% white gutter on the right. Preview at #pdfDocument (794px) is perfect A4 aspect, but downloaded PDF still visually does NOT match preview (see /tmp/pdf_out/comparison.png — LEFT preview shows content edge-to-edge, RIGHT PDF-page1 shows the same content compressed to ~60% of A4 width and the LEFT edge of some elements is clipped off-page). User complaint 'PDF Preview me perfect aa raha hai, same aise hi downloaded pdf me bhi aana chahiye' is STILL NOT satisfied.",
+  "backend_issues": { "critical": [], "minor": [] },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "downloadPDF() in /app/frontend/public/property.html (line 989 jsPDF opts + line 981 html2canvas opts)",
+        "issue": "Removing hotfixes:['px_scaling'] fixed 50% of the compression (29% -> 59.5%) but the downloaded PDF still shrinks the html2canvas raster to ~60% of A4 210mm width. Root cause is likely the interaction of html2canvas `scale: 2` + `windowWidth: 794` producing a 1588px-wide canvas that html2pdf.js maps to A4 with an incorrect px->mm ratio (probably still using 96dpi instead of 72dpi somewhere in the chain, giving 794*(72/96)=595 draw width where 794 was expected, i.e. content shrunk to 75%; combined with scale-2 misalignment the final render lands at ~60%). Content sits flush against the LEFT edge of the A4 page (col 0) instead of respecting the .pdf-page CSS padding — some content on the left (e.g. 'ARMO' of 'ARMONIA') is clipped OFF the page, while the right ~500px is entirely blank.",
+        "selector": "opt.html2canvas + opt.jsPDF (property.html:981-989)",
+        "priority": "CRITICAL"
+      }
+    ],
+    "integration_issues": [
+      {
+        "flow": "Review -> Download PDF export",
+        "issue": "A4 page size (595.28 x 841.89 pt) is correct, multi-page (2 pages) works, agent card blue gradient appears on last page (top of page 2, mean B=248 > R=235 in the top strip, 42% non-white pixels). BUT the primary requirement — downloaded PDF must visually match on-screen preview — still fails. Content is placed left-flush with left-edge clipping and ~40% right-side whitespace instead of the preview's edge-to-edge full-width A4 layout.",
+        "affected_selectors": ["#pdfDocument", "[data-testid=\"download-pdf-btn\"]"]
+      }
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/test_reports/iteration_4.json",
+    "/tmp/pdf_out/downloaded.pdf",
+    "/tmp/pdf_out/page1.png",
+    "/tmp/pdf_out/page2.png",
+    "/tmp/pdf_out/preview.png",
+    "/tmp/pdf_out/comparison.png",
+    "/tmp/pdf_out/analyze.py"
+  ],
+  "action_items": [
+    "PRIMARY: The current fix is INSUFFICIENT. Content bbox is 738px of 1241px (59.5%) — needs to be >1100px (>~90%) with proper margins.",
+    "TRY: Reduce html2canvas `scale` from 2 to 1 (or keep scale:2 but explicitly set `dpi: 96` and jsPDF `hotfixes` back but paired with `unit: 'px'` and format:[794, 1123]). The mm+scale2+windowWidth trio is producing wrong px->mm conversion.",
+    "ALTERNATIVE (recommended): Switch to jsPDF's native `.html()` method (jsPDF 2.5+ supports it out of the box). Example: `const pdf = new jsPDF('p','pt','a4'); await pdf.html(element, {callback: p=>p.save(filename), autoPaging:'text', width:595, windowWidth:794});` — this reliably maps the 794px preview to A4 595pt and preserves selectable text.",
+    "ALTERNATIVE 2: Compute an explicit `image` opt with fixed dimensions matched to A4: after html2canvas produces the canvas, manually call `pdf.addImage(canvas.toDataURL('image/jpeg'), 'JPEG', 0, 0, 210, 297)` in a custom pipeline instead of relying on html2pdf.js's auto-fit which is the source of the 60% shrink.",
+    "OPTIONAL: fix double-'$' currency prefix in review chip and .pdf-price-value (cosmetic)."
+  ],
+  "critical_code_review_comments": [
+    "html2pdf.js 0.10.x auto-fit path uses `pageWidth / canvas.width` with canvas.width already scaled by html2canvas.scale. When scale=2 + windowWidth=794 the canvas is 1588px, and the internal 72-vs-96 DPI heuristic mis-converts, producing ~60% actual draw width. Removing hotfixes:['px_scaling'] only removed one of two compounding scale bugs.",
+    "The `windowWidth: 794` html2canvas option is being interpreted correctly (rendered layout is 794 css px wide), but jsPDF's mm-mode pageWidth=210 vs the canvas's implied 210mm draw width is being multiplied by (72/96)=0.75 somewhere, giving 210*0.8=~168mm actual draw width vs 210mm page → white gutter on right + left edge clipped.",
+    "PyMuPDF confirms A4 rect 595.28 x 841.89 pt ✓ and page count 2 ✓. Content bbox page1 = cols[0..737] rows[0..1698]. Agent card visible top of page 2 with blue gradient ✓ (mean R=235 G=241 B=248 in top 300px non-white pixels, 42.32% coverage).",
+    "html2canvas rasterization still makes text non-selectable in the PDF (all extract_text() calls return empty). If selectable text is needed, jsPDF.html() is required (see action item).",
+    "The seeded gallery test uses 5 images -> .pdf-gallery.count-many CSS class -> 6-cell grid with the 6th cell empty. Minor visual gap in preview and PDF but not blocking."
+  ],
+  "updated_files": [],
+  "success_rate": {
+    "backend": "N/A (frontend-only per request)",
+    "frontend": "50% — A4 size ✓, multi-page ✓, agent card visible with blue gradient ✓, content-fill-A4-width ✗ (60% instead of >72%), preview-vs-download visual match ✗"
+  },
+  "test_credentials": "none required",
+  "seed_data_creation": "/tmp/pdf_out/logo.png, agent.png, g0..g4.png reused from iteration_3; new /tmp/pdf_out/downloaded.pdf (412KB, 2 pages A4); /tmp/pdf_out/page1.png + page2.png = 150dpi renders; /tmp/pdf_out/preview.png = #pdfDocument screenshot; /tmp/pdf_out/comparison.png = side-by-side preview vs page1 PDF (2502x2106); /tmp/pdf_out/analyze.py = PyMuPDF analysis script.",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "After main agent tries next fix (recommend jsPDF.html() native method OR scale:1 in html2canvas OR unit:'px'+format:[794,1123]+hotfixes:['px_scaling'] combo), re-run the same playwright script (form fill: Armonia Tech / Hussain Akram / Mumbai / 22500 / 2360 / 1214-char desc / 5 images) then use /tmp/pdf_out/analyze.py to verify. The KEY metric: page1 bbox width at 150dpi render (1241x1754 canvas) MUST be > 1100px (>88%) with left margin >30px AND right margin >30px. Currently it is 738px flush-left with 503px right-side whitespace. Also expect agent card near the BOTTOM of the last page (currently it lands at the TOP of page 2 because page-break-before/inside rules push it).",
+  "rca of the issue": "Symptom: after removing hotfixes:['px_scaling'] and the redundant width:794 from html2canvas options, the downloaded PDF's content is no longer squeezed to 29% width, but is still only 59.5% of A4 width and sits flush against the LEFT edge with the leftmost content ('ARMO' of 'ARMONIA') clipped OFF the page while ~500px on the RIGHT remains blank. Reproduction: fill /property.html form with test data, click Review then Download PDF, open the saved file. PyMuPDF: doc[0].rect = 595.28x841.89 pt (perfect A4), but render@150dpi shows content bbox cols[0..737] rows[0..1698] in a 1241x1754 page (59.5% width). Diagnosis: html2pdf.js 0.10 auto-fit path has a second compounding scale bug in the px->mm conversion when jsPDF unit='mm' + html2canvas scale=2 + windowWidth=794. The px_scaling hotfix removal cleared ~half of the shrink (29%->60%) but the remaining ~25% loss comes from html2pdf using 96dpi assumption while jsPDF uses 72dpi internally, giving a 0.75 factor on the draw width, plus the canvas positioning starting at the wrong x-offset (element's CSS padding not honored). Mitigation options (in priority): (1) Switch to jsPDF.html() native rendering — no rasterization, selectable text, reliable A4 mapping. (2) Change html2canvas scale to 1 (loss of retina quality but correct mapping). (3) Use jsPDF unit:'px' with format:[794,1123] and re-add hotfixes:['px_scaling'] as originally designed for px-mode. (4) Manually pdf.addImage(canvas.toDataURL(), 'JPEG', 0, 0, 210, 297) bypassing html2pdf auto-fit."
+}
