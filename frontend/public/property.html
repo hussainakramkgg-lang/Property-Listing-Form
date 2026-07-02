@@ -843,6 +843,8 @@
 <script src="https://cdn.jsdelivr.net/npm/vue@2.7.16/dist/vue.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/vuetify@2.7.2/dist/vuetify.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
 <script>
 new Vue({
@@ -974,28 +976,87 @@ new Vue({
             const element = document.getElementById('pdfDocument');
             const filename = `${(this.form.propTitle || 'property-listing').replace(/[^\w\d-]+/g, '-').toLowerCase()}.pdf`;
 
-            const opt = {
-                margin: 0,
-                filename,
-                image: { type: 'jpeg', quality: 0.98 },
-                html2canvas: {
+            try {
+                // Get html2canvas and jsPDF from the html2pdf bundle
+                const h2c = window.html2canvas;
+                const JsPDFCtor = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+
+                // Render entire preview to a single canvas at retina scale
+                const canvas = await h2c(element, {
                     scale: 2,
                     useCORS: true,
                     letterRendering: true,
                     logging: false,
                     backgroundColor: '#ffffff',
                     windowWidth: 794
-                },
-                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true },
-                pagebreak: { mode: ['css', 'legacy'], avoid: ['.pdf-agent-card', '.facts-grid', '.pdf-title-row', '.pdf-gallery', '.pdf-header', '.pdf-landmarks', '.fact-cell'] }
-            };
+                });
 
-            try {
-                await html2pdf().set(opt).from(element).save();
+                // A4 dimensions in mm
+                const A4_WIDTH_MM = 210;
+                const A4_HEIGHT_MM = 297;
+
+                const canvasW = canvas.width;
+                const canvasH = canvas.height;
+
+                // Map canvas full width to A4 full width (edge-to-edge, matching preview)
+                const pxPerMm = canvasW / A4_WIDTH_MM;
+                const pageHeightPx = Math.floor(A4_HEIGHT_MM * pxPerMm);
+
+                // Smart page splitter: find a mostly-white horizontal row near the target break
+                // to avoid slicing images/text in half.
+                const ctxSrc = canvas.getContext('2d');
+                function findSafeBreak(startY, endY) {
+                    // Sample rows from endY back to startY; return the first row that is >= 98% white.
+                    const sampleStep = 2;
+                    const w = canvasW;
+                    for (let y = endY; y >= startY; y -= sampleStep) {
+                        const row = ctxSrc.getImageData(0, y, w, 1).data;
+                        let whitePix = 0;
+                        for (let i = 0; i < row.length; i += 4) {
+                            if (row[i] > 245 && row[i+1] > 245 && row[i+2] > 245) whitePix++;
+                        }
+                        if (whitePix / (row.length / 4) >= 0.98) return y;
+                    }
+                    return endY; // fallback: cut at intended boundary
+                }
+
+                const pdf = new JsPDFCtor({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+
+                let currentY = 0;
+                let pageIdx = 0;
+                while (currentY < canvasH) {
+                    let sliceEnd = Math.min(currentY + pageHeightPx, canvasH);
+                    // If there's more content after this slice, look for safe break in the last 15% of the page
+                    if (sliceEnd < canvasH) {
+                        const searchStart = currentY + Math.floor(pageHeightPx * 0.85);
+                        sliceEnd = findSafeBreak(searchStart, sliceEnd);
+                    }
+                    const sliceH = sliceEnd - currentY;
+
+                    // Draw slice into its own canvas
+                    const pageCanvas = document.createElement('canvas');
+                    pageCanvas.width = canvasW;
+                    pageCanvas.height = sliceH;
+                    const pctx = pageCanvas.getContext('2d');
+                    pctx.fillStyle = '#ffffff';
+                    pctx.fillRect(0, 0, canvasW, sliceH);
+                    pctx.drawImage(canvas, 0, currentY, canvasW, sliceH, 0, 0, canvasW, sliceH);
+
+                    const imgData = pageCanvas.toDataURL('image/jpeg', 0.98);
+                    const imgHeightMm = sliceH / pxPerMm;
+
+                    if (pageIdx > 0) pdf.addPage();
+                    pdf.addImage(imgData, 'JPEG', 0, 0, A4_WIDTH_MM, imgHeightMm);
+
+                    currentY = sliceEnd;
+                    pageIdx++;
+                }
+
+                pdf.save(filename);
                 this.showSnackbar('PDF downloaded successfully');
             } catch (err) {
                 console.error(err);
-                this.showSnackbar('Failed to generate PDF. Please try again.', 'error');
+                this.showSnackbar('Failed to generate PDF: ' + (err.message || err), 'error');
             } finally {
                 this.downloading = false;
             }
