@@ -975,19 +975,20 @@ new Vue({
             const filename = `${(this.form.propTitle || 'property-listing').replace(/[^\w\d-]+/g, '-').toLowerCase()}.pdf`;
 
             const opt = {
-                margin: [10, 10, 10, 10],
+                margin: 0,
                 filename,
-                image: { type: 'jpeg', quality: 0.96 },
+                image: { type: 'jpeg', quality: 0.98 },
                 html2canvas: {
                     scale: 2,
                     useCORS: true,
                     letterRendering: true,
                     logging: false,
                     backgroundColor: '#ffffff',
-                    windowWidth: 794
+                    windowWidth: 794,
+                    width: 794
                 },
-                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true },
-                pagebreak: { mode: ['css', 'legacy'], avoid: ['.pdf-agent-card', '.facts-grid', '.pdf-title-row', '.pdf-gallery', '.pdf-header', '.pdf-landmarks'] }
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true, hotfixes: ['px_scaling'] },
+                pagebreak: { mode: ['css', 'legacy'], avoid: ['.pdf-agent-card', '.facts-grid', '.pdf-title-row', '.pdf-gallery', '.pdf-header', '.pdf-landmarks', '.fact-cell'] }
             };
 
             try {
