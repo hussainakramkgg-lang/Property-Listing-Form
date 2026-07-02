@@ -129,17 +129,20 @@
             color: #0f172a;
             margin: 0 auto;
             box-shadow: 0 20px 60px rgba(15, 23, 42, 0.12);
-            overflow: hidden;
         }
         .pdf-page {
             width: 794px;
-            min-height: 1123px; /* A4 height */
             padding: 48px 56px;
             box-sizing: border-box;
             position: relative;
-            display: flex;
-            flex-direction: column;
         }
+        /* Multi-page rules for html2pdf */
+        .pdf-page > * { page-break-inside: avoid; }
+        .pdf-title-row, .facts-grid, .pdf-agent-card, .pdf-gallery, .fact-cell, .g-item {
+            page-break-inside: avoid;
+        }
+        .pdf-description-block { page-break-inside: auto; }
+        .pdf-agent-card { page-break-inside: avoid; break-inside: avoid; }
         .pdf-header {
             display: flex;
             justify-content: space-between;
@@ -150,22 +153,37 @@
         }
         .pdf-header .logo-wrap {
             width: 72px; height: 72px; display: flex; align-items: center; justify-content: center;
+            flex-shrink: 0;
         }
         .pdf-header .logo-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; }
+        .pdf-header-left {
+            display: flex; align-items: center; gap: 16px;
+            flex: 1; min-width: 0;
+        }
+        .pdf-header-right {
+            text-align: right; flex-shrink: 0; padding-left: 16px;
+        }
         .pdf-company {
             font-family: 'Fraunces', Georgia, serif;
-            font-size: 22px;
+            font-size: 20px;
             font-weight: 700;
             color: #0f172a;
             letter-spacing: 0.02em;
             text-transform: uppercase;
+            line-height: 1.15;
+            word-break: break-word;
         }
         .pdf-tagline {
-            font-size: 11px;
+            font-size: 10px;
             color: #64748b;
-            letter-spacing: 0.3em;
+            letter-spacing: 0.25em;
             text-transform: uppercase;
             margin-top: 4px;
+        }
+        .pdf-ref-code {
+            font-family: 'Fraunces', Georgia, serif;
+            font-size: 18px; font-weight: 700; color: #1e3a8a;
+            white-space: nowrap;
         }
         .pdf-title-row {
             display: flex;
@@ -274,12 +292,16 @@
 
         /* Agent card */
         .pdf-agent-card {
-            margin-top: auto;
-            padding-top: 24px;
+            margin-top: 32px;
+            padding: 20px 24px;
             border-top: 2px solid #f1f5f9;
+            background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+            border-radius: 14px;
             display: flex;
             align-items: center;
             gap: 20px;
+            page-break-inside: avoid;
+            break-inside: avoid;
         }
         .pdf-agent-photo {
             width: 84px; height: 84px; border-radius: 50%;
@@ -681,18 +703,18 @@
 
                 <!-- Header -->
                 <div class="pdf-header">
-                    <div class="d-flex align-center" style="gap: 16px;">
+                    <div class="pdf-header-left">
                         <div class="logo-wrap" v-if="form.logo">
                             <img :src="form.logo" alt="Logo">
                         </div>
-                        <div>
+                        <div style="min-width: 0; flex: 1;">
                             <div class="pdf-company">{{ form.companyName || 'Your Company' }}</div>
                             <div class="pdf-tagline" v-if="form.companyTagline">{{ form.companyTagline }}</div>
                         </div>
                     </div>
-                    <div style="text-align: right;">
-                        <div style="font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: #64748b; font-weight: 600;">Listing Reference</div>
-                        <div class="display-font" style="font-size: 20px; font-weight: 700; color: #1e3a8a;">#{{ referenceCode }}</div>
+                    <div class="pdf-header-right">
+                        <div style="font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: #64748b; font-weight: 600;">Listing Reference</div>
+                        <div class="pdf-ref-code">#{{ referenceCode }}</div>
                     </div>
                 </div>
 
@@ -752,7 +774,7 @@
                 </div>
 
                 <!-- Description -->
-                <div>
+                <div class="pdf-description-block">
                     <h3 class="pdf-section-heading">
                         <v-icon small color="#1e3a8a">mdi-information-outline</v-icon>
                         About this Property
@@ -770,7 +792,8 @@
                     <div v-else class="pdf-agent-photo d-flex align-center justify-center" style="background: #eff6ff;">
                         <v-icon color="#94a3b8" size="36">mdi-account</v-icon>
                     </div>
-                    <div style="flex: 1;">
+                    <div style="flex: 1; min-width: 0;">
+                        <div style="font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: #64748b; font-weight: 600;">Get in touch with</div>
                         <div class="pdf-agent-name">{{ form.agentName || 'Agent Name' }}</div>
                         <div class="pdf-agent-position">{{ form.agentPosition || 'Real Estate Advisor' }}</div>
                         <div class="pdf-agent-contacts">
@@ -779,9 +802,9 @@
                             <span v-if="form.agentWebsite"><v-icon x-small color="#2563eb">mdi-web</v-icon>{{ form.agentWebsite }}</span>
                         </div>
                     </div>
-                    <div style="text-align: right;" v-if="form.companyName">
-                        <div style="font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: #94a3b8; font-weight: 600;">Presented by</div>
-                        <div class="display-font" style="font-size: 15px; font-weight: 700; color: #0f172a; margin-top: 2px;">{{ form.companyName }}</div>
+                    <div style="text-align: right; flex-shrink: 0;" v-if="form.companyName">
+                        <div style="font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: #94a3b8; font-weight: 600;">Presented by</div>
+                        <div class="display-font" style="font-size: 14px; font-weight: 700; color: #0f172a; margin-top: 2px; max-width: 160px;">{{ form.companyName }}</div>
                     </div>
                 </div>
             </div>
@@ -947,7 +970,7 @@ new Vue({
             const filename = `${(this.form.propTitle || 'property-listing').replace(/[^\w\d-]+/g, '-').toLowerCase()}.pdf`;
 
             const opt = {
-                margin: 0,
+                margin: [10, 10, 10, 10],
                 filename,
                 image: { type: 'jpeg', quality: 0.96 },
                 html2canvas: {
@@ -955,10 +978,11 @@ new Vue({
                     useCORS: true,
                     letterRendering: true,
                     logging: false,
-                    backgroundColor: '#ffffff'
+                    backgroundColor: '#ffffff',
+                    windowWidth: 794
                 },
                 jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait', compress: true },
-                pagebreak: { mode: ['avoid-all', 'css', 'legacy'] }
+                pagebreak: { mode: ['css', 'legacy'], avoid: ['.pdf-agent-card', '.facts-grid', '.pdf-title-row', '.pdf-gallery', '.pdf-header', '.pdf-landmarks'] }
             };
 
             try {
